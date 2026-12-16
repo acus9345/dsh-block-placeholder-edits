@@ -124,7 +124,14 @@ export function detectElision(
   wholeFile: boolean,
   options: DetectOptions,
 ): ElisionFinding | undefined {
-  const extra = (options.extraPatterns ?? []).map(p => new RegExp(p, 'i'))
+  const extra: RegExp[] = []
+  for (const p of options.extraPatterns ?? []) {
+    try {
+      extra.push(new RegExp(p, 'i'))
+    } catch {
+      // Skip invalid regexes so a malformed pattern cannot crash detection.
+    }
+  }
   const hits = findPlaceholders(newText, options.path, extra)
   if (hits.length > 0) {
     // A placeholder that already existed the same number of times is not new.

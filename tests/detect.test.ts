@@ -92,3 +92,8 @@ test('ordinary comments that mention "unchanged" or "the rest" are not placehold
     assert.equal(isPlaceholderLine(line, 'a.ts'), true, line)
   }
 })
+
+test('detectElision skips invalid extraPatterns instead of throwing', () => {
+  assert.equal(detectElision('x\nSNIP\ny', '', false, { ...opts, extraPatterns: ['[unclosed', '^SNIP$'] })?.kind, 'placeholder')
+  assert.equal(detectElision('const a = 1', '', false, { ...opts, extraPatterns: ['[unclosed'] }), undefined)
+})
