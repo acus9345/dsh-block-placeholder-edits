@@ -111,16 +111,21 @@ export function findPlaceholders(text: string, path?: string, extra: readonly Re
 /** Phrases that say code is missing or goes here, rather than describing the code next to them. */
 const STAND_IN = /\b(?:rest of|omitted|elided|truncated|skipped|removed|brevity|here|goes?|insert|add|put|remaining|other|etc)\b/i
 
+/** A line that starts a block, so a comment under it may stand for the block's body. */
+const OPENS_BLOCK = /[{([:]$|^(?:def|class|module|if|unless|else|elsif|while|until|for|begin)\b|\b(?:do|then)$/
+
 /**
  * Find comments that only describe code the edit keeps, such as `// original content as-is` above an
  * untouched `return originalContent`. That needs an edit that removes no line of the old text, and a
- * comment right next to a kept line, with no ellipsis and no wording that announces missing code.
+ * comment right next to a kept line at the same indentation, with no ellipsis and no wording that
+ * announces missing code. Without the indentation, the comment could be the whole body of a block.
  * @param newText - text being written.
  * @param previous - text being replaced.
  * @returns a test for a hit in `newText`.
  */
 function harmlessComment(newText: string, previous: string): (hit: ElisionHit) => boolean {
-  const lines = newText.split(/\r?\n/).map(line => line.trim())
+  const raw = newText.split(/\r?\n/)
+  const lines = raw.map(line => line.trim())
   const kept = new Set<number>()
   let at = 0
   for (const line of previous.split(/\r?\n/)) {
@@ -137,8 +142,15 @@ function harmlessComment(newText: string, previous: string): (hit: ElisionHit) =
     while (lines[i] === '') i += step
     return i
   }
-  return hit => !DOTS.test(hit.text) && !STAND_IN.test(hit.text)
-    && (kept.has(neighbour(hit.line - 1, 1)) || kept.has(neighbour(hit.line - 1, -1)))
+  const indent = (i: number): number => raw[i]!.length - raw[i]!.trimStart().length
+  // The first line's indentation is unknown, because an edit may start in the middle of a line.
+  const describes = (comment: number, i: number): boolean => kept.has(i)
+    && (indent(i) === indent(comment) || comment === 0 || (i === 0 && !OPENS_BLOCK.test(lines[0]!)))
+  return (hit) => {
+    const comment = hit.line - 1
+    return !DOTS.test(hit.text) && !STAND_IN.test(hit.text)
+      && (describes(comment, neighbour(comment, 1)) || describes(comment, neighbour(comment, -1)))
+  }
 }
 
 const countLines = (text: string): number => (text.length === 0 ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length)
