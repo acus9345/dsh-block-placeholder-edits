@@ -108,6 +108,39 @@ export function findPlaceholders(text: string, path?: string, extra: readonly Re
   return hits
 }
 
+/** Phrases that say code is missing or goes here, rather than describing the code next to them. */
+const STAND_IN = /\b(?:rest of|omitted|elided|truncated|skipped|removed|brevity|here|goes?|insert|add|put|remaining|other|etc)\b/i
+
+/**
+ * Find comments that only describe code the edit keeps, such as `// original content as-is` above an
+ * untouched `return originalContent`. That needs an edit that removes no line of the old text, and a
+ * comment right next to a kept line, with no ellipsis and no wording that announces missing code.
+ * @param newText - text being written.
+ * @param previous - text being replaced.
+ * @returns a test for a hit in `newText`.
+ */
+function harmlessComment(newText: string, previous: string): (hit: ElisionHit) => boolean {
+  const lines = newText.split(/\r?\n/).map(line => line.trim())
+  const kept = new Set<number>()
+  let at = 0
+  for (const line of previous.split(/\r?\n/)) {
+    const old = line.trim()
+    if (old.length === 0) continue
+    at = lines.indexOf(old, at)
+    if (at === -1) return () => false
+    // A lone `}` or `*/` matches almost anywhere, so it says nothing about what the comment refers to.
+    if (/\w/.test(old)) kept.add(at)
+    at += 1
+  }
+  const neighbour = (from: number, step: 1 | -1): number => {
+    let i = from + step
+    while (lines[i] === '') i += step
+    return i
+  }
+  return hit => !DOTS.test(hit.text) && !STAND_IN.test(hit.text)
+    && (kept.has(neighbour(hit.line - 1, 1)) || kept.has(neighbour(hit.line - 1, -1)))
+}
+
 const countLines = (text: string): number => (text.length === 0 ? 0 : text.replace(/\r?\n$/, '').split(/\r?\n/).length)
 
 /**
@@ -145,7 +178,9 @@ export function detectElision(
       }
       return true
     })
-    if (fresh.length > 0) return { kind: 'placeholder', hits: fresh }
+    const harmless = harmlessComment(newText, previous ?? '')
+    const blocked = fresh.filter(hit => extra.some(re => re.test(hit.text)) || !harmless(hit))
+    if (blocked.length > 0) return { kind: 'placeholder', hits: blocked }
   }
   if (wholeFile && previous !== undefined && options.shrinkRatio > 0) {
     const oldLines = countLines(previous)

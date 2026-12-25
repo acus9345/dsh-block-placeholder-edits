@@ -53,7 +53,7 @@ These are comments, in any common comment style (`//`, `#`, `/* */`, `<!-- -->`,
 
 A bare `...` line counts too, except in Python, Markdown and other files where `...` means something.
 
-Ordinary comments pass, including ones that mention existing code. A placeholder that was already in the old text also doesn't count, so the plugin won't nag the model about a file that already had one.
+Ordinary comments pass, including ones that mention existing code. A placeholder that was already in the old text also doesn't count, so the plugin won't nag the model about a file that already had one. Neither does a comment like `// original content as-is` right next to a line the edit keeps, as long as the edit removes nothing.
 
 The second check is for whole-file `write` calls. If a file of 40 lines or more is replaced with less than half as many lines, the write is refused. That pattern almost always means the model rewrote the file from memory and dropped a chunk. Targeted edits aren't affected by this check, and neither are new files.
 

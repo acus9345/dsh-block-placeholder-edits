@@ -93,6 +93,38 @@ test('ordinary comments that mention "unchanged" or "the rest" are not placehold
   }
 })
 
+test('a comment that describes code the edit keeps is not a placeholder', () => {
+  const edit = (next: string, old: string, more = {}) => detectElision(next, old, false, { ...opts, path: 'a.ts', ...more })?.kind
+  for (const comment of ['// original content as-is', '# same as before', '/* existing implementation */', '// value remains unchanged']) {
+    assert.equal(edit(`${comment}\nreturn originalContent`, 'return originalContent'), undefined, comment)
+    assert.equal(edit(`return originalContent\n\n  ${comment}`, 'return originalContent'), undefined, comment)
+  }
+  // Re-indenting and adding code around it keeps the old lines too.
+  assert.equal(edit('if (!changed) {\r\n  // original content as-is\r\n  return originalContent\r\n}', 'return originalContent'), undefined)
+  assert.equal(detectElision('a()\n// existing logic\nb()\nc()\n', 'a()\nb()\n', true, opts), undefined)
+})
+
+test('the same comment is still a placeholder when code is lost or missing', () => {
+  const edit = (next: string, old: string, more = {}) => detectElision(next, old, false, { ...opts, path: 'a.ts', ...more })?.kind
+  // It replaces the code.
+  assert.equal(edit('// original content as-is', 'return originalContent'), 'placeholder')
+  assert.equal(edit('// original content as-is\nreturn b', 'const a = 1\nreturn b'), 'placeholder')
+  // A line is dropped elsewhere, changed, or only kept once out of twice.
+  assert.equal(edit('// existing logic\na()\nb()', 'a()\nb()\nc()'), 'placeholder')
+  assert.equal(edit('// existing logic\nsave(user)', 'save(user, options)'), 'placeholder')
+  assert.equal(edit('// existing logic\na()', 'a()\na()'), 'placeholder')
+  assert.equal(edit('// existing logic\nb()\na()', 'a()\nb()'), 'placeholder')
+  // Nothing is lost, but new code is left out.
+  assert.equal(edit('function a() {\n  run()\n}\nfunction b() {\n  // same as before\n}', 'function a() {\n  run()\n}'), 'placeholder')
+  assert.equal(edit('// original content as-is', ''), 'placeholder')
+  assert.equal(detectElision('// original content as-is\nreturn a', undefined, true, opts)?.kind, 'placeholder')
+  // Wording that announces missing code, and the user's own patterns, always count.
+  for (const comment of ['// ... existing code ...', '// existing code here', '// rest of the file unchanged', '// code omitted for brevity', '// remaining functions unchanged', '// ...']) {
+    assert.equal(edit(`${comment}\nreturn a`, 'return a'), 'placeholder', comment)
+  }
+  assert.equal(edit('// original content as-is\nreturn a', 'return a', { extraPatterns: ['as-is'] }), 'placeholder')
+})
+
 test('detectElision skips invalid extraPatterns instead of throwing', () => {
   assert.equal(detectElision('x\nSNIP\ny', '', false, { ...opts, extraPatterns: ['[unclosed', '^SNIP$'] })?.kind, 'placeholder')
   assert.equal(detectElision('const a = 1', '', false, { ...opts, extraPatterns: ['[unclosed'] }), undefined)
