@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { canonicalJson } from '../src/shared/files.ts'
+import { matchesAny } from '../src/shared/glob.ts'
 
 test('canonicalJson ignores key order, so a reordered retry counts as identical', () => {
   // Seen in the desktop app: the retry of a blocked edit came back with its keys in a different order.
@@ -13,4 +14,10 @@ test('canonicalJson ignores key order, so a reordered retry counts as identical'
 test('canonicalJson still tells different calls apart', () => {
   assert.notEqual(canonicalJson({ new_string: 'b' }), canonicalJson({ new_string: 'c' }))
   assert.notEqual(canonicalJson({ x: [1, 2] }), canonicalJson({ x: [2, 1] }))
+})
+
+test('an ignore glob that is not a valid pattern does not throw', () => {
+  // An exception here would fail every edit until the setting is corrected.
+  for (const glob of ['src/{a,b', 'app/[user-id]/**']) assert.equal(matchesAny('src/a.ts', [glob]), false, glob)
+  assert.equal(matchesAny('src/a.ts', ['app/[user-id]/**', 'src/*.{ts,tsx}']), true)
 })
